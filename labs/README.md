@@ -44,3 +44,13 @@ docker compose down --volumes --remove-orphans
 ```
 
 所有创建脚本都拒绝覆盖同名环境。销毁脚本只处理传入的精确 Lab ID。
+
+## 进阶实验
+
+| Lab | 实验目录 | 验收证据 |
+|---|---|---|
+| 12A | `advanced/rds` | 拒绝计数上升，已生效路由继续服务 |
+| 12B | `advanced/rds` | 20% 权重采样，故障出现，回滚后全量恢复 |
+| 13 | `advanced/tls` | 信任根、SAN 和轮换前后证书序列号 |
+| 14 | `advanced/slo` | Promtool 测试通过，回归规则触发误报 |
+| 15 | `advanced/outbox` | 模拟重放去重，旧 generation 无法覆盖已应用状态 |

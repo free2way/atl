@@ -9,6 +9,7 @@ fi
 
 vm_name="atl-${lab_id}"
 repo_url="${ATL_REPO_URL:-https://github.com/free2way/atl.git}"
+repo_ref="${ATL_REPO_REF:-}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cloud_init="${script_dir}/../common/local/cloud-init.yaml"
 
@@ -27,7 +28,11 @@ multipass launch 24.04 \
   --timeout 900
 
 multipass exec "$vm_name" -- cloud-init status --wait
-multipass exec "$vm_name" -- bash -lc "git clone --depth 1 '$repo_url' /home/ubuntu/atl && sudo chown -R ubuntu:ubuntu /home/ubuntu/atl"
+clone_args=(--depth 1)
+if [[ -n "$repo_ref" ]]; then
+  clone_args+=(--branch "$repo_ref")
+fi
+multipass exec "$vm_name" -- git clone "${clone_args[@]}" -- "$repo_url" /home/ubuntu/atl
 multipass exec "$vm_name" -- bash -lc 'docker run --rm hello-world >/dev/null'
 
 echo "Local lab host ready: $vm_name"

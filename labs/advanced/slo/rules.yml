@@ -1,0 +1,10 @@
+groups:
+  - name: edge-slo
+    rules:
+      - alert: EdgeFastBurn
+        expr: |
+          (sum(rate(edge_requests_total{code=~"5.."}[5m])) / sum(rate(edge_requests_total[5m])) > 14.4 * 0.001)
+          and
+          (sum(rate(edge_requests_total{code=~"5.."}[1h])) / sum(rate(edge_requests_total[1h])) > 14.4 * 0.001)
+        labels:
+          severity: page

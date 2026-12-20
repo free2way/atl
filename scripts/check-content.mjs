@@ -7,7 +7,8 @@ const dualLabsSource = await readFile(dualLabsPath, 'utf8')
 const modules = [...source.matchAll(/^## Module (\d+)：(.+)$/gm)]
 const failures = []
 
-if (modules.length !== 12) failures.push(`应有 12 个模块，实际找到 ${modules.length} 个`)
+const courseLabIds = []
+if (modules.length !== 16) failures.push(`应有 16 个模块，实际找到 ${modules.length} 个`)
 
 for (let index = 0; index < modules.length; index += 1) {
   const start = modules[index].index
@@ -17,6 +18,7 @@ for (let index = 0; index < modules.length; index += 1) {
   const expectedNumber = index
   if (number !== expectedNumber) failures.push(`模块编号不连续：期望 ${expectedNumber}，实际 ${number}`)
   if (!/^### Lab /m.test(body)) failures.push(`Module ${number} 缺少 Lab`)
+  for (const match of body.matchAll(/^### Lab (\d+[A-Z]?)：/gm)) courseLabIds.push(match[1])
   if (!/```(?:bash|sh|shell|yaml|yml|json|python|go|rust|hcl|dockerfile|text|envoy)/i.test(body)) {
     failures.push(`Module ${number} 缺少可执行命令或配置代码块`)
   }
@@ -27,7 +29,8 @@ if (fences % 2 !== 0) failures.push('Markdown 代码围栏数量不成对')
 if (/—|–/.test(source)) failures.push('内容中包含不符合站点排版规范的长破折号')
 
 const dualLabs = [...dualLabsSource.matchAll(/^## Lab ([^：]+)：(.+)$/gm)]
-if (dualLabs.length !== 18) failures.push(`双环境手册应有 18 个 Lab，实际找到 ${dualLabs.length} 个`)
+const dualIds = dualLabs.map((entry) => entry[1])
+if (new Set(dualIds).size !== dualIds.length || courseLabIds.join(',') !== dualIds.join(',')) failures.push('模块与双环境手册的 Lab 编号不匹配或重复')
 
 for (let index = 0; index < dualLabs.length; index += 1) {
   const start = dualLabs[index].index
@@ -37,6 +40,9 @@ for (let index = 0; index < dualLabs.length; index += 1) {
   if (!/本机/.test(body)) failures.push(`双环境 Lab ${id} 缺少本机路线`)
   if (!/AWS/.test(body)) failures.push(`双环境 Lab ${id} 缺少 AWS 路线`)
   if (!/通过条件/.test(body)) failures.push(`双环境 Lab ${id} 缺少通过条件`)
+  if (Number.parseInt(id, 10) >= 12 && !['### 本机 VM', '### AWS', '### 实验步骤', '### 清理'].every((section) => body.includes(section))) {
+    failures.push(`进阶 Lab ${id} 缺少环境、步骤或清理章节`)
+  }
   if (!/```(?:bash|sh|shell|yaml|yml|json|python|go|rust|hcl|dockerfile|text)/i.test(body)) {
     failures.push(`双环境 Lab ${id} 缺少可执行命令或配置`)
   }
@@ -51,4 +57,4 @@ if (failures.length) {
   process.exit(1)
 }
 
-console.log(`内容校验通过：12 个模块，课程内 ${(source.match(/^### Lab /gm) ?? []).length} 个 Lab，双环境手册 ${dualLabs.length} 个 Lab，代码围栏完整。`)
+console.log(`内容校验通过：${modules.length} 个模块与 ${dualLabs.length} 个双环境 Lab。`)

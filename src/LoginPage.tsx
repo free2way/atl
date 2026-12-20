@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeSlash, LockKey, TerminalWindow } from '@phosphor-icons/react'
 
 type LoginPageProps = {
-  onLogin: (username: string, password: string) => boolean
+  onLogin: (username: string, password: string) => Promise<void>
 }
 
 export function LoginPage({ onLogin }: LoginPageProps) {
@@ -10,11 +10,20 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (onLogin(username.trim(), password)) return
-    setError('用户名或密码错误，请重新输入。')
+    if (pending) return
+    setPending(true)
+    setError('')
+    try {
+      await onLogin(username.trim(), password)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '登录失败，请重试。')
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -63,9 +72,8 @@ export function LoginPage({ onLogin }: LoginPageProps) {
             </button>
           </div>
           <div className="login-error" role="alert" aria-live="polite">{error}</div>
-          <button type="submit" className="login-submit">进入实验室 <ArrowRight size={18} /></button>
+          <button type="submit" className="login-submit" disabled={pending}>{pending ? '正在登录…' : '进入实验室'} <ArrowRight size={18} /></button>
         </form>
-        <small>课程演示门禁 / 会话在关闭当前浏览器标签页后失效</small>
       </section>
     </main>
   )

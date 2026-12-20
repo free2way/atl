@@ -1,0 +1,19 @@
+services:
+  blue:
+    image: nginx:1.28-alpine
+    volumes:
+      - ../../sandbox/backends/blue.html:/usr/share/nginx/html/index.html:ro
+  green:
+    image: nginx:1.28-alpine
+    volumes:
+      - ../../sandbox/backends/green.html:/usr/share/nginx/html/index.html:ro
+  envoy:
+    image: envoyproxy/envoy:v1.39.1
+    command: [envoy, -c, /etc/envoy/bootstrap.yaml]
+    depends_on: [blue, green]
+    volumes:
+      - ./bootstrap.yaml:/etc/envoy/bootstrap.yaml:ro
+      - ./runtime:/runtime:ro
+    ports:
+      - '127.0.0.1:18080:10000'
+      - '127.0.0.1:19901:9901'

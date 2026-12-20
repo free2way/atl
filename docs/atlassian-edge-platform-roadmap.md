@@ -1542,6 +1542,74 @@ churn 不是自动重构理由，而是“需求变化频繁 + 边界可能不�
 
 验收标准：RFC 包含反方意见和可回滚迁移；runbook 可由未参与开发的人执行；mentor 能让对方形成模型而不是复制答案。
 
+## Module 12：Envoy 动态路由与渐进发布
+
+将 Listener 和上游集群固定在 bootstrap，把 `RouteConfiguration` 交给 RDS。这样发布域名或灰度权重时，数据面进程可以继续服务。RDS 资源名必须匹配 `route_config_name`。实验中的发布器先在同一目录写候选快照，再原子替换文件，避免 Envoy 读到半份 JSON。迁移到 ADS 时，按节点、资源类型和 nonce 记录响应，使用 `error_detail` 判断是否 NACK。ACK 只说明代理接受配置，需结合探测确认业务可用。参考 [Envoy xDS 协议](https://www.envoyproxy.io/docs/envoy/latest/api-docs/xds_protocol)。
+
+### Lab 12A：拒绝坏版本并继续服务
+
+```bash
+cd labs/advanced/rds
+python3 publish.py v1 0
+docker compose up -d
+curl -fsS 'http://127.0.0.1:19901/stats?filter=rds'
+```
+
+发布一条含无效正则的候选路由，比较 `update_rejected` 和请求结果。文件 RDS 没有 gRPC ACK/NACK，实验通过 Envoy 的更新计数和业务流量判断结果。进入 [Lab 12A](#/lab-12a) 查看双环境步骤。
+
+### Lab 12B：20% 灰度与不重启回滚
+
+```bash
+python3 publish.py canary 20
+python3 sample.py 200 --expect mixed
+python3 publish.py rollback 0
+python3 sample.py 40 --expect blue
+```
+
+记录切换前后容器 ID、成功率和实际流量比例。单次抽样会波动，真实发布还要按版本对比错误率、延迟和业务指标。进入 [Lab 12B](#/lab-12b) 查看完整步骤。
+
+## Module 13：TLS 信任链与证书轮换
+
+从客户端视角区分三个检查：信任根是否正确、证书是否在有效期内、SAN 是否匹配请求域名。轮换时先签发并验证新的 leaf certificate，再替换服务端配置，抽样确认每个端点都出示新序列号。跨 CA 迁移要预留双信任窗口。Envoy 生产配置可通过 SDS 发布动态证书，实验通过 OpenSSL 独立验证证书和连通性。参考 [Envoy SDS](https://www.envoyproxy.io/docs/envoy/latest/configuration/security/secret)。
+
+### Lab 13：替换证书与验证 SAN
+
+```bash
+cd labs/advanced/tls
+bash issue.sh v1
+bash issue.sh wrong
+bash issue.sh v2
+```
+
+`wrong` 和 `v1` 都由同一实验 CA 签发。用相同信任根访问 `edge.lab` 时，仅 SAN 匹配的证书通过。进入 [Lab 13](#/lab-13) 启动 TLS 服务并验证序列号。
+
+## Module 14：SLI、错误预算和多窗口告警
+
+以 99.9% 请求成功率为目标，失败预算为 0.1%。若最近一小时与最近五分钟的失败率同时高于 1.44%，消耗速率超过预算的 14.4 倍，适合触发快速告警。长窗口衡量预算消耗，短窗口确认故障仍在持续。上线前还需定义低流量条件、无数据策略以及哪些状态码纳入分母。参考 [Google SRE 错误预算告警](https://sre.google/workbook/alerting-on-slos/)。
+
+### Lab 14：用时序数据验收告警
+
+```bash
+cd labs/advanced/slo
+docker run --rm --entrypoint promtool -v "$PWD:/lab:ro" -w /lab \
+  prom/prometheus:v3.7.1 test rules rules.test.yml
+```
+
+先用合成计数器证明短时突发和持续故障有不同结果，再故意移除长窗口条件，验证测试会抓到误报。进入 [Lab 14](#/lab-14) 查看修改与恢复步骤。
+
+## Module 15：事务 Outbox 与幂等恢复
+
+把期望状态与待发布事件放进同一数据库事务。发布器重试时可能重复投递，因此消费者必须在同一事务内登记事件 ID 和更新已应用状态；单资源的 generation 则用于忽略乱序旧事件。实验使用两个 SQLite 数据库清楚展示发布端和消费端的提交边界。接入真实 SQS 时，还需要考虑可见性超时、DLQ、并发发布器和已发送记录保留周期。参考 [AWS 事务 Outbox 模式](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)。
+
+### Lab 15：队列中断、双投递与乱序
+
+```bash
+cd labs/advanced/outbox
+python3 demo.py
+```
+
+演示先保存 generation 1，再模拟发布确认前崩溃，恢复后重放同一个事件。最终只记录一次消费，旧 generation 不能覆盖新状态。进入 [Lab 15](#/lab-15) 查看运行与对照步骤。
+
 ## 5. 十二周执行计划
 
 | 周 | 学习与实现 | 本周交付物 | 通过条件 |
@@ -1558,6 +1626,8 @@ churn 不是自动重构理由，而是“需求变化频繁 + 边界可能不�
 | 10 | Module 9 | authz、限流、访问日志 | 403/429/fail-mode 与设计一致 |
 | 11 | Module 10 | Prometheus、SLO、Game Day | 5 分钟内回滚，runbook 可执行 |
 | 12 | Module 11 + Capstone | RFC、演示、复盘 | 完整控制闭环和请求闭环演示 |
+
+完成核心路线后，依次加练 Module 12～15。建议先验证动态路由和回滚，再补 TLS 与告警，最后测试控制面状态恢复。把路由版本、TLS 序列号、错误预算测试和重放日志一起纳入 Capstone 验收。
 
 ## 6. Capstone 规格
 

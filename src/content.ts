@@ -1,5 +1,4 @@
-import roadmapSource from '../docs/atlassian-edge-platform-roadmap.md?raw'
-import dualEnvironmentLabsSource from '../docs/dual-environment-labs.md?raw'
+export type CourseSources = { roadmap: string; labs: string }
 
 export type ModuleMeta = {
   id: string
@@ -20,6 +19,15 @@ export type ResourcePage = {
   markdown: string
 }
 
+export type Lab = {
+  id: string
+  code: string
+  number: number
+  title: string
+  summary: string
+  markdown: string
+}
+
 const moduleInfo: Array<Omit<ModuleMeta, 'id' | 'number' | 'title' | 'markdown'>> = [
   { summary: '准备 Docker、Python、Go、Rust、AWS CLI 和 Packer，建立统一实验规范。', duration: '2 小时', level: '基础', track: '工作站', labCount: 1 },
   { summary: '从 DNS、TCP、TLS 和 HTTP 分层定位故障，建立平台工程师的排障顺序。', duration: '5 小时', level: '基础', track: '网络基础', labCount: 1 },
@@ -33,8 +41,13 @@ const moduleInfo: Array<Omit<ModuleMeta, 'id' | 'number' | 'title' | 'markdown'>
   { summary: '通过 ext_authz、限流、日志和 Rust sidecar 前移共性能力。', duration: '12 小时', level: '生产实践', track: '边缘能力', labCount: 3 },
   { summary: '建立 SLI、SLO、Prometheus 观测面和覆盖控制面/数据面的 Game Day。', duration: '10 小时', level: '生产实践', track: '可靠性', labCount: 1 },
   { summary: '用 RFC、runbook、代码 churn 分析与 mentoring 推动大型平台长期演进。', duration: '6 小时', level: '生产实践', track: '技术领导力', labCount: 2 },
+  { summary: '验证 RDS 文件订阅与拒绝计数，再演练流量灰度和运行中回滚。', duration: '5 小时', level: '生产实践', track: '渐进发布', labCount: 2 },
+  { summary: '用实验 CA 验证 SAN、信任链和证书轮换。', duration: '3 小时', level: '进阶', track: '流量安全', labCount: 1 },
+  { summary: '用可重复的时序数据验收多窗口 SLO 告警。', duration: '4 小时', level: '生产实践', track: '错误预算', labCount: 1 },
+  { summary: '模拟队列中断与消费重放，用事务 Outbox 保护期望状态。', duration: '4 小时', level: '生产实践', track: '控制面可靠性', labCount: 1 },
 ]
 
+export function parseCourse({ roadmap: roadmapSource, labs: dualEnvironmentLabsSource }: CourseSources) {
 const tailMarker = '\n## 5. 十二周执行计划'
 const tailStart = roadmapSource.indexOf(tailMarker)
 const mainSource = tailStart >= 0 ? roadmapSource.slice(0, tailStart) : roadmapSource
@@ -44,13 +57,13 @@ const modulePattern = /^## Module (\d+)：(.+)$/gm
 const matches = [...mainSource.matchAll(modulePattern)]
 const firstModuleIndex = matches[0]?.index ?? mainSource.length
 
-export const overviewMarkdown = mainSource
+const overviewMarkdown = mainSource
   .slice(0, firstModuleIndex)
   .replace(/^# .*\n+/, '')
   .replace(/^版本：.*\n适用对象：.*\n建议周期：.*\n+/m, '')
   .trim()
 
-export const modules: ModuleMeta[] = matches.map((match, index) => {
+const modules: ModuleMeta[] = matches.map((match, index) => {
   const number = Number(match[1])
   const start = match.index ?? 0
   const end = matches[index + 1]?.index ?? mainSource.length
@@ -73,17 +86,31 @@ function splitTail(source: string, heading: string, nextHeading?: string) {
   return source.slice(start, end < 0 ? source.length : end).trim()
 }
 
-export const resourcePages: ResourcePage[] = [
+const labPattern = /^## Lab (\d+[A-Z]?)：(.+)$/gm
+const labMatches = [...dualEnvironmentLabsSource.matchAll(labPattern)]
+const cleanup = dualEnvironmentLabsSource.indexOf('\n## 每次都必须清理')
+const labs: Lab[] = labMatches.map((match, index) => {
+  const markdown = dualEnvironmentLabsSource.slice(match.index + match[0].length, labMatches[index + 1]?.index ?? cleanup).trim()
+  return {
+    id: `lab-${match[1].toLowerCase()}`,
+    code: match[1],
+    number: Number.parseInt(match[1], 10),
+    title: match[2],
+    summary: markdown.split('\n')[0].replace(/^场景：/, ''),
+    markdown,
+  }
+})
+const resourcePages: ResourcePage[] = [
   {
     id: 'dual-environment-labs',
     title: '双环境实战 Lab',
-    summary: '18 个从零开始、可独立清理的本机 VM 与 AWS 实验。',
+    summary: `${labs.length} 个本机 VM 与 AWS 实验，以及通用准备和清理流程。`,
     markdown: dualEnvironmentLabsSource.replace(/^# .*\n+/, ''),
   },
   {
     id: 'schedule',
     title: '十二周执行计划',
-    summary: '把 12 个模块组织成每周可验收的学习节奏。',
+    summary: '视频核心路线的 12 周计划，以及新增的进阶练习顺序。',
     markdown: splitTail(tailSource, '## 5. 十二周执行计划', '## 6. Capstone 规格').replace(/^## 5\. /, '## '),
   },
   {
@@ -100,15 +127,7 @@ export const resourcePages: ResourcePage[] = [
   },
 ]
 
-export type SearchDocument = {
-  id: string
-  title: string
-  summary: string
-  text: string
-  group: '模块' | '资源'
-}
-
-export const searchDocuments: SearchDocument[] = [
+const searchDocuments: SearchDocument[] = [
   ...modules.map((item) => ({
     id: item.id,
     title: `Module ${item.number}: ${item.title}`,
@@ -116,14 +135,21 @@ export const searchDocuments: SearchDocument[] = [
     text: `${item.title}\n${item.summary}\n${item.markdown}`,
     group: '模块' as const,
   })),
-  ...resourcePages.map((item) => ({
-    id: item.id,
-    title: item.title,
-    summary: item.summary,
-    text: `${item.title}\n${item.summary}\n${item.markdown}`,
-    group: '资源' as const,
-  })),
+  ...labs.map((item) => ({ ...item, title: `Lab ${item.code} ${item.title}`, text: `${item.title}\n${item.markdown}`, group: '实验' as const })),
+  ...resourcePages.map((item) => ({ ...item, text: `${item.title}\n${item.summary}`, group: '资源' as const })),
 ]
+return { modules, labs, overviewMarkdown, resourcePages, searchDocuments }
+}
+
+export type Course = ReturnType<typeof parseCourse>
+
+export type SearchDocument = {
+  id: string
+  title: string
+  summary: string
+  text: string
+  group: '模块' | '实验' | '资源'
+}
 
 export function extractHeadings(markdown: string) {
   return [...markdown.matchAll(/^(##|###)\s+(.+)$/gm)].map((match) => ({

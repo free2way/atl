@@ -17,17 +17,17 @@ import {
   TerminalWindow,
   X,
 } from '@phosphor-icons/react'
-import { extractHeadings, modules, overviewMarkdown, resourcePages, searchDocuments, type ModuleMeta } from './content'
-import { useCourseAuth, useHashRoute, useLocalStorageSet, useTheme } from './hooks'
+import { extractHeadings, type Course, type ModuleMeta, type SearchDocument } from './content'
+import { useHashRoute, useLocalStorageSet, useTheme } from './hooks'
 import { MarkdownView } from './MarkdownView'
 import { scrollToHeading } from './scroll'
-import { LoginPage } from './LoginPage'
+import { LabCatalog, LabDetail } from './Labs'
 
-const labTotal = modules.reduce((sum, item) => sum + item.labCount, 0)
-
-function CourseApp({ onLogout }: { onLogout: () => void }) {
+export default function CourseApp({ course, onLogout, signingOut }: { course: Course; onLogout?: () => void; signingOut: boolean }) {
+  const { modules, labs, resourcePages, searchDocuments } = course
   const { route, navigate } = useHashRoute()
   const { items: completed, toggle: toggleComplete } = useLocalStorageSet('atl-completed-modules')
+  const { items: completedLabs, toggle: toggleLab } = useLocalStorageSet('atl-completed-labs')
   const { theme, toggleTheme } = useTheme()
   const [searchOpen, setSearchOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -49,6 +49,7 @@ function CourseApp({ onLogout }: { onLogout: () => void }) {
 
   const activeModule = modules.find((item) => item.id === route)
   const activeResource = resourcePages.find((item) => item.id === route)
+  const activeLab = labs.find((item) => item.id === route)
   const markdown = activeModule?.markdown ?? activeResource?.markdown ?? ''
   const headings = markdown ? extractHeadings(markdown).slice(0, 12) : []
 
@@ -79,9 +80,9 @@ function CourseApp({ onLogout }: { onLogout: () => void }) {
           <a className="icon-button" href="https://github.com/free2way/atl" target="_blank" rel="noreferrer" aria-label="打开 GitHub 仓库">
             <GithubLogo size={20} />
           </a>
-          <button type="button" className="icon-button" onClick={onLogout} aria-label="退出登录">
+          {onLogout && <button type="button" className="icon-button" onClick={onLogout} disabled={signingOut} aria-label="退出登录">
             <SignOut size={20} />
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -92,12 +93,14 @@ function CourseApp({ onLogout }: { onLogout: () => void }) {
             <span>课程目录</span>
             <button type="button" className="icon-button" onClick={() => setMenuOpen(false)} aria-label="关闭课程目录"><X size={20} /></button>
           </div>
-          <ProgressSummary completed={completed.size} />
+          <ProgressSummary completed={modules.filter((item) => completed.has(item.id)).length} total={modules.length} labProgress={`${labs.filter((item) => completedLabs.has(item.id)).length}/${labs.length}`} />
           <nav aria-label="课程导航">
             <NavButton active={route === 'overview'} icon={<BookOpen size={18} />} onClick={() => go('overview')}>路线总览</NavButton>
-            <p className="nav-label">核心模块</p>
-            <div className="module-list">
-              {modules.map((item) => (
+            <NavButton active={route === 'labs' || Boolean(activeLab)} icon={<TerminalWindow size={18} />} onClick={() => go('labs')}>实验目录</NavButton>
+            {['视频核心路线', '进阶路线'].map((label, index) => <div key={label}>
+              <p className="nav-label">{label}</p>
+              <div className="module-list">
+              {modules.filter((item) => index === 0 ? item.number < 12 : item.number >= 12).map((item) => (
                 <button
                   type="button"
                   key={item.id}
@@ -109,7 +112,8 @@ function CourseApp({ onLogout }: { onLogout: () => void }) {
                   {completed.has(item.id) ? <CheckCircle className="completed-icon" size={17} weight="fill" /> : null}
                 </button>
               ))}
-            </div>
+              </div>
+            </div>)}
             <p className="nav-label">项目与资料</p>
             {resourcePages.map((item) => (
               <NavButton key={item.id} active={route === item.id} onClick={() => go(item.id)}>{item.title}</NavButton>
@@ -118,13 +122,15 @@ function CourseApp({ onLogout }: { onLogout: () => void }) {
         </aside>
 
         <main className="main-content">
-          {route === 'overview' || (!activeModule && !activeResource) ? (
-            <OverviewPage navigate={go} completed={completed} />
+          {route === 'labs' ? (
+            <LabCatalog course={course} completed={completedLabs} navigate={go} />
+          ) : activeLab ? (
+            <LabDetail key={activeLab.id} lab={activeLab} completed={completedLabs.has(activeLab.id)} toggleComplete={() => toggleLab(activeLab.id)} navigate={go} />
           ) : activeModule ? (
-            <ModulePage module={activeModule} completed={completed.has(activeModule.id)} toggleComplete={() => toggleComplete(activeModule.id)} navigate={go} />
+            <ModulePage module={activeModule} course={course} completed={completed.has(activeModule.id)} toggleComplete={() => toggleComplete(activeModule.id)} navigate={go} />
           ) : activeResource ? (
             <ResourcePage title={activeResource.title} summary={activeResource.summary} markdown={activeResource.markdown} />
-          ) : null}
+          ) : <OverviewPage course={course} navigate={go} completed={completed} />}
         </main>
 
         {headings.length > 0 && (
@@ -142,31 +148,26 @@ function CourseApp({ onLogout }: { onLogout: () => void }) {
         )}
       </div>
 
-      {searchOpen && <SearchDialog onClose={() => setSearchOpen(false)} navigate={go} />}
+      {searchOpen && <SearchDialog documents={searchDocuments} onClose={() => setSearchOpen(false)} navigate={go} />}
     </div>
   )
 }
-
-function App() {
-  const { authenticated, login, logout } = useCourseAuth()
-  return authenticated ? <CourseApp onLogout={logout} /> : <LoginPage onLogin={login} />
-}
-
-function ProgressSummary({ completed }: { completed: number }) {
-  const percentage = Math.round((completed / modules.length) * 100)
+function ProgressSummary({ completed, total, labProgress }: { completed: number; total: number; labProgress: string }) {
+  const percentage = Math.round((completed / total) * 100)
   return (
     <div className="progress-summary">
-      <div><span>学习进度</span><strong>{completed}/{modules.length}</strong></div>
+      <div><span>模块进度</span><strong>{completed}/{total}</strong></div>
       <div className="progress-track" aria-label={`课程完成 ${percentage}%`}><span style={{ width: `${percentage}%` }} /></div>
+      <div className="lab-progress"><span>实验进度</span><strong>{labProgress}</strong></div>
     </div>
   )
 }
-
 function NavButton({ active, icon, children, onClick }: { active: boolean; icon?: React.ReactNode; children: React.ReactNode; onClick: () => void }) {
   return <button type="button" className={`nav-button ${active ? 'active' : ''}`} onClick={onClick}>{icon}{children}</button>
 }
 
-function OverviewPage({ navigate, completed }: { navigate: (id: string) => void; completed: Set<string> }) {
+function OverviewPage({ course, navigate, completed }: { course: Course; navigate: (id: string) => void; completed: Set<string> }) {
+  const { modules, labs, overviewMarkdown } = course
   const nextModule = modules.find((item) => !completed.has(item.id)) ?? modules[0]
   return (
     <div className="overview-page">
@@ -175,16 +176,19 @@ function OverviewPage({ navigate, completed }: { navigate: (id: string) => void;
           <p className="hero-kicker">平台工程实战课程</p>
           <h1>从服务申请到<br />全球边缘流量</h1>
           <p>复刻 Open Service Broker、Envoy xDS 和 AWS 代理平台的完整控制闭环。</p>
-          <button type="button" className="primary-button" onClick={() => navigate(nextModule.id)}>
-            <Play size={17} weight="fill" />{completed.size ? '继续学习' : '开始学习'}
-          </button>
+          <div className="hero-actions">
+            <button type="button" className="primary-button" onClick={() => navigate(nextModule.id)}>
+              <Play size={17} weight="fill" />{completed.size ? '继续学习' : '开始学习'}
+            </button>
+            <button type="button" className="complete-button" onClick={() => navigate('labs')}>查看实验 <ArrowRight size={17} /></button>
+          </div>
         </div>
         <SystemMap />
       </section>
 
       <section className="course-facts" aria-label="课程概况">
-        <div><strong>{modules.length}</strong><span>核心模块</span></div>
-        <div><strong>{labTotal}</strong><span>可复现实验</span></div>
+        <div><strong>{modules.length}</strong><span>课程模块</span></div>
+        <div><strong>{labs.length}</strong><span>可复现实验</span></div>
         <div><strong>12</strong><span>周执行计划</span></div>
         <div><strong>0</strong><span>本地路线云费用</span></div>
       </section>
@@ -247,7 +251,8 @@ function SystemMap() {
   )
 }
 
-function ModulePage({ module, completed, toggleComplete, navigate }: { module: ModuleMeta; completed: boolean; toggleComplete: () => void; navigate: (id: string) => void }) {
+function ModulePage({ module, course, completed, toggleComplete, navigate }: { module: ModuleMeta; course: Course; completed: boolean; toggleComplete: () => void; navigate: (id: string) => void }) {
+  const { modules, labs } = course
   const previous = modules[module.number - 1]
   const next = modules[module.number + 1]
   return (
@@ -264,6 +269,9 @@ function ModulePage({ module, completed, toggleComplete, navigate }: { module: M
           {completed ? '已完成本模块' : '标记为已完成'}
         </button>
       </header>
+      <section className="module-lab-links" aria-label="模块实验">
+        {labs.filter((lab) => lab.number === module.number).map((lab) => <button key={lab.id} className="complete-button" onClick={() => navigate(lab.id)}><TerminalWindow size={17} /> Lab {lab.code} · {lab.title}</button>)}
+      </section>
       <MarkdownView markdown={module.markdown} />
       <footer className="lesson-pager">
         {previous ? <button type="button" onClick={() => navigate(previous.id)}><ArrowLeft size={18} /><span><small>上一模块</small>{previous.title}</span></button> : <span />}
@@ -286,20 +294,20 @@ function ResourcePage({ title, summary, markdown }: { title: string; summary: st
   )
 }
 
-function SearchDialog({ onClose, navigate }: { onClose: () => void; navigate: (id: string) => void }) {
+function SearchDialog({ documents, onClose, navigate }: { documents: SearchDocument[]; onClose: () => void; navigate: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => inputRef.current?.focus(), [])
 
   const results = useMemo(() => {
     const normalized = query.trim().toLowerCase()
-    if (!normalized) return searchDocuments.slice(0, 6)
-    return searchDocuments
+    if (!normalized) return documents.slice(0, 6)
+    return documents
       .map((doc) => ({ ...doc, score: normalized.split(/\s+/).reduce((score, term) => score + (doc.text.toLowerCase().includes(term) ? 1 : 0), 0) }))
       .filter((doc) => doc.score > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, 8)
-  }, [query])
+  }, [query, documents])
 
   function select(id: string) {
     navigate(id)
@@ -331,5 +339,3 @@ function SearchDialog({ onClose, navigate }: { onClose: () => void; navigate: (i
     </div>
   )
 }
-
-export default App

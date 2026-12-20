@@ -1,0 +1,28 @@
+rule_files: [rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'edge_requests_total{code="200"}'
+        values: '0+1000x75'
+      - series: 'edge_requests_total{code="503"}'
+        values: '0+0x60 30+30x14'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: EdgeFastBurn
+        exp_alerts: []
+    promql_expr_test:
+      - expr: 'sum(rate(edge_requests_total{code=~"5.."}[5m])) / sum(rate(edge_requests_total[5m])) > bool 0.0144'
+        eval_time: 65m
+        exp_samples: [{ labels: '{}', value: 1 }]
+  - interval: 1m
+    input_series:
+      - series: 'edge_requests_total{code="200"}'
+        values: '0+970x75'
+      - series: 'edge_requests_total{code="503"}'
+        values: '0+30x75'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: EdgeFastBurn
+        exp_alerts:
+          - exp_labels: { severity: page }

@@ -2,23 +2,37 @@
 
 一个围绕 Atlassian 边缘平台公开技术路线构建的中文学习网站，覆盖 Open Service Broker、异步资源控制器、Envoy/xDS、AWS 基础设施、Golden AMI、可观测性与平台技术领导力。
 
-在线学习：[https://free2way.github.io/atl/](https://free2way.github.io/atl/)
+公开课程预览：[GitHub Pages](https://free2way.github.io/atl/)。Vercel 部署提供带登录的完整学习站。
 
 > 本项目依据 Vasilios Syrakis 的公开视频与官方技术文档整理，是教学性复刻路线，不是 Atlassian 官方架构文档，也不代表其当前生产环境的完整实现。
 
 ## 课程内容
 
-- 12 个按依赖排序的核心模块
-- 18 个包含配置、命令、故障注入与验收条件的 Lab
-- 每个 Lab 都能从全新 Multipass VM 或独立 AWS CloudFormation Stack 开始
+- 12 个视频核心模块、4 个进阶模块，共 23 个双环境 Lab。
+- 进阶实验包含 Envoy RDS 热更新与拒绝、20% 灰度与回滚、TLS 证书轮换、SLO 告警和 Outbox 重放。
+- 本机 VM 与 AWS 路线提供独立环境入口。实验手册说明每个环境所需步骤。
 - 12 周执行计划与综合 Capstone
 - 全文搜索、学习进度、深浅主题和响应式课程导航
 - 完整技术手册：[docs/atlassian-edge-platform-roadmap.md](docs/atlassian-edge-platform-roadmap.md)
 - 双环境实战手册：[docs/dual-environment-labs.md](docs/dual-environment-labs.md)
 
-## 登录
+## 本地运行与登录
 
-学习站点使用演示门禁：用户名 `admin`，密码 `admin1234`。认证状态只保存在当前浏览器标签页的 `sessionStorage` 中；这是课程访问提示，不是服务端安全认证。
+```bash
+git clone https://github.com/free2way/atl.git
+cd atl
+npm ci
+cp .env.example .env.local
+openssl rand -hex 32
+```
+
+在 `.env.local` 填写 `ATL_ADMIN_PASSWORD`，把生成的随机值写入 `ATL_SESSION_SECRET`。用户名默认 `admin`。如需保留旧版演示密码，可以在本机设置 `ATL_ADMIN_PASSWORD=admin1234`。
+
+```bash
+npm run dev
+```
+
+登录请求发送到 `/api/session`，后端使用 `iron-session` 建立约 8 小时的 HttpOnly Cookie 会话，`/api/course` 校验会话后返回 Markdown。模块和实验进度沿用浏览器存储，跨设备分别记录。GitHub 仓库和 Pages 预览中的课程正文公开可读。[iron-session](https://github.com/vvo/iron-session)
 
 ## 从零运行 Lab
 
@@ -34,16 +48,11 @@ multipass shell atl-lab-04
 ./labs/bin/connect-aws-host.sh lab-04 ap-southeast-1 edge-lab
 ```
 
-## 本地运行
+## Vercel 与 GitHub Pages
 
-```bash
-git clone https://github.com/free2way/atl.git
-cd atl
-npm ci
-npm run dev
-```
+Vercel 项目使用 Vite preset，构建输出 `dist`，`api/` 下的 Node.js Functions 与前端一起发布。给部署环境配置 `ATL_ADMIN_PASSWORD` 和至少 32 字符的随机 `ATL_SESSION_SECRET`，可选设置 `ATL_ADMIN_USERNAME`。配置后重新部署。使用公开域名前请设独立强密码，必要时保留 Deployment Protection 或启用登录端点限流。配置指南见 [Vercel Vite](https://vercel.com/docs/frameworks/frontend/vite) 和 [Vercel 环境变量](https://vercel.com/docs/environment-variables)。
 
-浏览器打开 Vite 输出的本地地址。所有基础 Lab 均支持本地路线；标注 AWS 的步骤属于可选进阶实验，执行前请设置预算告警并在结束后销毁资源。
+GitHub Pages 工作流使用 `VITE_STATIC_PREVIEW=true` 和 `VITE_BASE_PATH=/atl/`，从同一份课程 Markdown 生成公开预览。Pages 可浏览和记录本地进度，登录和服务端 API 由 Vercel 版本提供。
 
 ## 校验与构建
 
@@ -53,10 +62,8 @@ npm run check
 npm run preview
 ```
 
-`content:check` 会验证 12 个模块编号连续、每个模块都包含 Lab 和命令或配置、Markdown 代码围栏完整。推送到 `main` 后，GitHub Actions 会自动执行同一套校验并部署 GitHub Pages。
-
-站点默认以根路径构建，适用于 Vercel。GitHub Pages 工作流通过 `VITE_BASE_PATH=/atl/` 注入仓库子路径，因此两个平台可以从同一提交发布。
+`content:check` 会验证模块编号连续、两份手册的 Lab 编号一致且代码围栏完整。浏览器测试通过环境变量读取 `ATL_ADMIN_PASSWORD`，公开预览模式使用 `ATL_STATIC_PREVIEW=true`。可通过 `ATL_BASE_URL` 指定运行地址。
 
 ## 技术栈
 
-React 19、TypeScript、Vite 7、React Markdown、GitHub Actions 与 GitHub Pages。
+React、TypeScript、Vite、React Markdown、Node.js、Vercel Functions、iron-session 与 GitHub Actions。

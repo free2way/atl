@@ -355,3 +355,20 @@ kbd { font: 500 11px/1 'IBM Plex Mono', monospace; padding: 5px 6px; border: 1px
   .lesson-page { width: 100%; }
   .code-block { break-inside: avoid; }
 }
+.app-status { min-height: 100svh; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; }
+.app-error { margin: 0; padding: 12px 24px; background: var(--surface); }
+.lab-progress { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--text-muted); font-size: .75rem; }
+.hero-actions, .module-lab-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.module-lab-links { margin: 0 0 30px; }
+.lab-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.lab-filters label { display: grid; min-width: 0; gap: 7px; font-size: .86rem; font-weight: 600; }
+.lab-filters input, .lab-filters select { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+.lab-result { margin: 24px 0 10px; font-size: .85rem; }
+.lab-list { border-top: 1px solid var(--border); }
+.lab-list button { width: 100%; display: grid; grid-template-columns: 65px minmax(0, 1fr) 24px; gap: 14px; align-items: center; padding: 15px 8px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); text-align: left; transition: background .16s ease; }
+.lab-list button:hover { background: var(--surface); }
+.lab-list small { display: block; margin-top: 4px; line-height: 1.5; }
+.lab-environments { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
+.lab-environments button { display: inline-flex; gap: 8px; align-items: center; padding: 10px 12px; color: var(--text); background: transparent; border: 0; border-bottom: 2px solid transparent; }
+.lab-environments button[aria-pressed='true'] { color: var(--accent); border-bottom-color: var(--accent); }
+@media (max-width: 560px) { .lab-filters { grid-template-columns: 1fr; gap: 12px; } .lab-list button { grid-template-columns: 56px minmax(0, 1fr) 22px; gap: 8px; } }

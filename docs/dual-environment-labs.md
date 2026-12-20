@@ -1,6 +1,6 @@
 # 双环境从零 Lab 手册
 
-这套实验把视频中的内部边缘平台拆成 18 次可独立执行的练习。每次都从一台全新主机开始，不依赖前一个 Lab 的磁盘或进程状态。
+这里提供 18 个视频核心实验及 5 个进阶实验。每个 Lab 可独立执行，进阶实验连接动态发布、TLS、错误预算和控制面恢复。
 
 > 教学边界：这是根据公开视频重建的等价练习，不是 Atlassian 生产环境源码。AWS 路线会产生 EC2、EBS、AMI、SQS、DynamoDB 等费用；开始前设置预算，结束后执行清理命令。
 
@@ -17,6 +17,8 @@
 | DESTROY | 删除并 purge VM | 删除 Lab 资源和 CloudFormation Stack |
 
 每次实验只使用一个 ID，例如 `lab-05b`。不要复用旧主机；创建脚本发现同名主机会直接退出。
+
+从非默认分支学习时，本机创建命令前设置 `ATL_REPO_REF` 为当前分支名。AWS 实例内克隆仓库时加 `git clone --branch 分支名`，确保宿主机和实验机使用同一份手册与脚本。
 
 ## 第一次运行前
 
@@ -758,6 +760,337 @@ docker compose logs --since 5m > /tmp/handoff-logs.txt
 ```
 
 把 `/tmp/handoff-logs.txt`、架构图和一个不含答案的告警交给同伴；同伴只依靠 runbook 恢复 Worker。通过条件：记录发现时间、错误假设、最终动作，并据此修订 runbook。
+
+## Lab 12A：RDS 热更新与拒绝计数
+
+场景：模拟视频中的 Envoy 配置发布，验证坏配置不会中断当前路由。
+
+### 本机 VM
+
+在宿主机的仓库目录运行创建命令。进入 VM 后切换到实验目录。
+
+```bash
+./labs/bin/create-local-vm.sh lab-12a
+multipass shell atl-lab-12a
+cd ~/atl/labs/advanced/rds
+```
+
+### AWS
+
+在已完成 SSO 登录的工作站创建并连接实验主机。在实例内切换到已加入 Docker 用户组的 `ec2-user`，再克隆仓库。AWS 路线在 EC2 内执行同一实验。
+
+```bash
+./labs/bin/create-aws-host.sh lab-12a "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-12a "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+# 在 SSM 会话内执行
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/rds
+```
+
+### 实验步骤
+
+```bash
+python3 publish.py v1 0
+docker compose up -d
+curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:18080/
+curl -fsS 'http://127.0.0.1:19901/stats?filter=rds'
+python3 publish.py rejected 100 --reject
+```
+
+轮询 `/stats?filter=rds`，直到 `update_rejected` 增加。对照 Envoy 日志，确认失败原因是无效正则。检查已经加载的路由以及实际回包。
+
+```bash
+docker compose logs --tail 20 envoy
+curl -fsS http://127.0.0.1:19901/config_dump | jq '.. | objects | select(.version_info? == "v1") | .version_info'
+python3 sample.py 20 --expect blue
+python3 publish.py recovered 0
+```
+
+通过条件：坏版本触发拒绝计数，20 个请求仍由 blue 响应，恢复版本发布后成功计数继续增加。记录文件订阅与 ADS ACK/NACK 各自提供的证据。
+
+### 清理
+
+在实验主机内运行 `docker compose down`。 退出实验会话后，只执行所选环境的销毁命令。
+
+```bash
+# 本机宿主机
+./labs/bin/destroy-local-vm.sh lab-12a
+# AWS 工作站
+./labs/bin/destroy-aws-host.sh lab-12a "$AWS_REGION" "$AWS_PROFILE"
+```
+
+## Lab 12B：20% 灰度与运行中回滚
+
+场景：模拟产品接入共享边缘代理时的蓝绿迁移和流量回退。
+
+### 本机 VM
+
+在宿主机的仓库目录运行创建命令。进入 VM 后切换到实验目录。
+
+```bash
+./labs/bin/create-local-vm.sh lab-12b
+multipass shell atl-lab-12b
+cd ~/atl/labs/advanced/rds
+```
+
+### AWS
+
+在已完成 SSO 登录的工作站创建并连接实验主机。在实例内切换到已加入 Docker 用户组的 `ec2-user`，再克隆仓库。AWS 路线在 EC2 内执行同一实验。
+
+```bash
+./labs/bin/create-aws-host.sh lab-12b "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-12b "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+# 在 SSM 会话内执行
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/rds
+```
+
+### 实验步骤
+
+```bash
+python3 publish.py baseline 0
+docker compose up -d
+curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:18080/
+envoy_before="$(docker compose ps -q envoy)"
+python3 sample.py 40 --expect blue
+python3 publish.py canary 20
+```
+
+每次发布后先用 `curl -fsS http://127.0.0.1:19901/config_dump | jq '.. | objects | .version_info? // empty'` 确认新版本已生效，再运行采样。故障演练只停止本次实验的 green 容器。
+
+```bash
+python3 sample.py 200 --expect mixed
+docker compose stop green
+python3 sample.py 100
+python3 publish.py rollback 0
+```
+
+确认 `rollback` 生效后验收。
+
+```bash
+python3 sample.py 40 --expect blue
+test "$envoy_before" = "$(docker compose ps -q envoy)"
+```
+
+通过条件：灰度样本中 green 占 10%～35%，且无错误；停止 green 后出现失败；回滚后 40 个请求全部返回 blue，代理容器 ID 保持一致。
+
+### 清理
+
+在实验主机内运行 `docker compose down`。 退出实验会话后，只执行所选环境的销毁命令。
+
+```bash
+# 本机宿主机
+./labs/bin/destroy-local-vm.sh lab-12b
+# AWS 工作站
+./labs/bin/destroy-aws-host.sh lab-12b "$AWS_REGION" "$AWS_PROFILE"
+```
+
+## Lab 13：TLS 证书轮换与 SAN 校验
+
+场景：模拟边缘代理终止 TLS 时的证书发布与客户端验证。
+
+### 本机 VM
+
+在宿主机的仓库目录运行创建命令。进入 VM 后切换到实验目录。
+
+```bash
+./labs/bin/create-local-vm.sh lab-13
+multipass shell atl-lab-13
+cd ~/atl/labs/advanced/tls
+```
+
+### AWS
+
+在已完成 SSO 登录的工作站创建并连接实验主机。在实例内切换到已加入 Docker 用户组的 `ec2-user`，再克隆仓库。AWS 路线在 EC2 内执行同一实验。
+
+```bash
+./labs/bin/create-aws-host.sh lab-13 "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-13 "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+# 在 SSM 会话内执行
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/tls
+```
+
+### 实验步骤
+
+```bash
+bash issue.sh v1
+bash issue.sh wrong
+bash issue.sh v2
+```
+
+打开第二个终端并进入同一主机与目录。在第一个终端启动监听，第二个终端运行校验命令。
+
+```bash
+# 终端 1
+openssl s_server -accept 127.0.0.1:18443 -cert pki/v1.crt -key pki/v1.key -www
+```
+
+```bash
+# 终端 2
+curl -fsS --noproxy '*' --cacert pki/ca.crt --resolve edge.lab:18443:127.0.0.1 https://edge.lab:18443/ -o /dev/null
+openssl s_client -connect 127.0.0.1:18443 -servername edge.lab -CAfile pki/ca.crt \
+  -verify_hostname edge.lab -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -serial
+```
+
+按 Ctrl+C 停止终端 1 的监听，依次用 `pki/wrong.crt` 和 `pki/wrong.key`、`pki/v2.crt` 和 `pki/v2.key` 重启监听。每次重复客户端查询。再去掉 `--cacert` 比较信任链失败与域名失败。
+
+通过条件：v1 成功并返回序列号 `65`，wrong 因 SAN 不匹配失败，v2 使用原有 CA 恢复成功并返回 `67`。本实验通过重启监听替换证书，可进一步用 Envoy SDS 验证运行中轮换。
+
+### 清理
+
+在终端 1 按 Ctrl+C。实验 CA 私钥和证书留在该临时主机的 `pki/`，销毁主机时一并移除。 退出实验会话后，只执行所选环境的销毁命令。
+
+```bash
+# 本机宿主机
+./labs/bin/destroy-local-vm.sh lab-13
+# AWS 工作站
+./labs/bin/destroy-aws-host.sh lab-13 "$AWS_REGION" "$AWS_PROFILE"
+```
+
+## Lab 14：多窗口 SLO 告警验收
+
+场景：模拟边缘平台值班时，用可重放的数据判断短时故障是否值得告警。
+
+### 本机 VM
+
+在宿主机的仓库目录运行创建命令。进入 VM 后切换到实验目录。
+
+```bash
+./labs/bin/create-local-vm.sh lab-14
+multipass shell atl-lab-14
+cd ~/atl/labs/advanced/slo
+```
+
+### AWS
+
+在已完成 SSO 登录的工作站创建并连接实验主机。在实例内切换到已加入 Docker 用户组的 `ec2-user`，再克隆仓库。AWS 路线在 EC2 内执行同一实验。
+
+```bash
+./labs/bin/create-aws-host.sh lab-14 "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-14 "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+# 在 SSM 会话内执行
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/slo
+```
+
+### 实验步骤
+
+```bash
+docker run --rm --entrypoint promtool -v "$PWD:/lab:ro" -w /lab \
+  prom/prometheus:v3.7.1 test rules rules.test.yml
+```
+
+阅读两个用例。第一个只有最近 5 分钟的错误率超过门槛，第二个在两个窗口都超过门槛。用副本模拟编写告警时误删长窗口的情形。
+
+```bash
+atl_rules_tmp="$(mktemp -d)"
+cp rules.test.yml "$atl_rules_tmp/"
+awk '/^          and$/ { exit } { print }' rules.yml > "$atl_rules_tmp/rules.yml"
+printf '        labels:\n          severity: page\n' >> "$atl_rules_tmp/rules.yml"
+if docker run --rm --entrypoint promtool -v "$atl_rules_tmp:/lab:ro" -w /lab \
+  prom/prometheus:v3.7.1 test rules rules.test.yml; then
+  echo 'FAIL: single-window regression should fail'
+else
+  echo 'Expected failure: the short burst incorrectly fired'
+fi
+```
+
+通过条件：原规则测试通过，副本在短时突发用例中误报。记下 0.1% 预算、14.4 倍速率与 1.44% 错误率之间的关系。
+
+### 清理
+
+测试容器会自动退出。临时副本随实验主机销毁。 退出实验会话后，只执行所选环境的销毁命令。
+
+```bash
+# 本机宿主机
+./labs/bin/destroy-local-vm.sh lab-14
+# AWS 工作站
+./labs/bin/destroy-aws-host.sh lab-14 "$AWS_REGION" "$AWS_PROFILE"
+```
+
+## Lab 15：Outbox 恢复、消费去重与乱序
+
+场景：模拟视频中异步控制面在消息服务中断后的恢复。
+
+### 本机 VM
+
+在宿主机的仓库目录运行创建命令。进入 VM 后切换到实验目录。
+
+```bash
+./labs/bin/create-local-vm.sh lab-15
+multipass shell atl-lab-15
+cd ~/atl/labs/advanced/outbox
+```
+
+### AWS
+
+在已完成 SSO 登录的工作站创建并连接实验主机。在实例内切换到已加入 Docker 用户组的 `ec2-user`，再克隆仓库。AWS 路线在 EC2 内执行同一实验。
+
+```bash
+./labs/bin/create-aws-host.sh lab-15 "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-15 "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+# 在 SSM 会话内执行
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/outbox
+```
+
+### 实验步骤
+
+```bash
+python3 demo.py
+```
+
+阅读 `demo.py` 中发布端和消费端各自的事务。演练使用独立 SQLite 文件模拟所需状态和端到端重放。对照组移除 generation 条件后，旧事件会覆盖新状态，最终断言会失败。
+
+```bash
+atl_outbox_tmp="$(mktemp -d)"
+sed -e 's/UPDATE actual SET generation = ? WHERE generation < ?/UPDATE actual SET generation = ?/' \
+  -e 's/(generation, generation))/(generation,))/' demo.py > "$atl_outbox_tmp/without-order.py"
+if python3 "$atl_outbox_tmp/without-order.py"; then
+  echo 'FAIL: stale generation should have caused an assertion failure'
+else
+  echo 'Expected failure: stale generation overwrote current state'
+fi
+```
+
+通过条件：原脚本打印 `PASS`，重放事件只写入一次 inbox，已应用 generation 保持为 1；对照脚本在乱序断言失败。记录如何将模拟的投递替换为 SQS，并保留单独的确认和重放步骤。
+
+### 清理
+
+数据库文件随进程清理。对照脚本的临时目录随实验主机销毁。 退出实验会话后，只执行所选环境的销毁命令。
+
+```bash
+# 本机宿主机
+./labs/bin/destroy-local-vm.sh lab-15
+# AWS 工作站
+./labs/bin/destroy-aws-host.sh lab-15 "$AWS_REGION" "$AWS_PROFILE"
+```
 
 ## 每次都必须清理
 
