@@ -1610,6 +1610,58 @@ python3 demo.py
 
 演示先保存 generation 1，再模拟发布确认前崩溃，恢复后重放同一个事件。最终只记录一次消费，旧 generation 不能覆盖新状态。进入 [Lab 15](#/lab-15) 查看运行与对照步骤。
 
+## Module 16：发布控制器与配置收敛
+
+把发布拆成三步。提交端持久化发布请求，控制器发布带版本的快照，Envoy 返回的实际加载版本作为收敛证据。把 `queued` 和 `applied` 分开，客户端重试时用同一请求 ID 查询原任务。相同 ID 携带不同参数时返回冲突，避免一次操作指向两份意图。
+
+| 状态 | 证据 | 实际流量 |
+|---|---|---|
+| queued | 请求已写入 SQLite | 保持当前配置，或等待控制器确认已加载版本 |
+| applied | Envoy 正在使用指定版本 | 按已加载配置转发，继续做业务探测 |
+| rejected | 拒绝计数增加，确认恢复到上一版本 | 上一有效路由继续服务 |
+
+控制器可能在文件发布之后、数据库提交之前退出。恢复时先观察 Envoy 的已加载版本，已生效的任务直接收敛，未生效的任务继续尝试。本实验串行处理一台代理；迁移到多副本 fleet 时，应分别记录各节点的版本和探测状态，并用发布批次或租约协调控制器。参考 [Envoy xDS 文件订阅](https://www.envoyproxy.io/docs/envoy/latest/api-docs/xds_protocol.html) 和 [AWS 事务 Outbox 模式](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)。
+
+### Lab 16A：发布请求幂等与冲突
+
+```bash
+cd labs/advanced/rds
+bash exercise.sh submit
+```
+
+对比同一请求 ID 的两次响应、不同参数的冲突，以及最终的代理版本与 blue 探测。进入 [Lab 16A](#/lab-16a)。
+
+### Lab 16B：发布中断后恢复
+
+```bash
+cd labs/advanced/rds
+bash exercise.sh replay
+```
+
+对照数据库仍为 queued、代理已到 green 的时间窗口，然后恢复控制器并核对发布 ID。进入 [Lab 16B](#/lab-16b)。
+
+### Lab 16C：坏配置拒绝与重启保护
+
+```bash
+cd labs/advanced/rds
+bash exercise.sh reject
+```
+
+将最后良好版本重新写入磁盘，并重启代理验证它能够加载。进入 [Lab 16C](#/lab-16c)。
+
+## Module 17：发布闸门与故障交接
+
+把一次变更的验收分成配置证据、流量证据和恢复证据。脚本输出发布时间、请求数、状态码、版本分布和 p95。实验用 2% 错误率作为短样本停线标准，用 200 个请求估计 20% 灰度权重。生产发布需根据现有流量、错误预算、最少样本量和观察时长设定阈值。Prometheus 的请求计数器使用 `rate()` 后再聚合，避免实例重启时把计数变化误算为流量突变。参考 [Prometheus 查询函数](https://prometheus.io/docs/prometheus/latest/querying/functions/)。
+
+### Lab 17：按证据停止灰度与回滚
+
+```bash
+cd labs/advanced/rds
+bash exercise.sh game-day
+```
+
+基线、灰度、故障和恢复分别取样，依据 JSON 证据决定继续或暂停。进入 [Lab 17](#/lab-17)，然后用 [项目 B](#/project-game-day) 完成值班交接。
+
 ## 5. 十二周执行计划
 
 | 周 | 学习与实现 | 本周交付物 | 通过条件 |
@@ -1627,9 +1679,11 @@ python3 demo.py
 | 11 | Module 10 | Prometheus、SLO、Game Day | 5 分钟内回滚，runbook 可执行 |
 | 12 | Module 11 + Capstone | RFC、演示、复盘 | 完整控制闭环和请求闭环演示 |
 
-完成核心路线后，依次加练 Module 12～15。建议先验证动态路由和回滚，再补 TLS 与告警，最后测试控制面状态恢复。把路由版本、TLS 序列号、错误预算测试和重放日志一起纳入 Capstone 验收。
+完成核心路线后，依次加练 Module 12～17。先验证动态路由与回滚，再补 TLS、告警和 Outbox，最后用控制器与发布闸门完成 [落地项目实践](#/projects)。
 
 ## 6. Capstone 规格
+
+可以先做 [项目 A：边缘路由发布台](#/project-release-platform)，再做 [项目 B：灰度发布与值班演练](#/project-game-day)。项目脚本支持本机 VM 和 AWS EC2，下面的规格可作为进一步实现 Broker、SQS、DynamoDB 与 ADS 的目标范围。
 
 ### 功能
 

@@ -13,7 +13,7 @@ services:
     depends_on: [blue, green]
     volumes:
       - ./bootstrap.yaml:/etc/envoy/bootstrap.yaml:ro
-      - ./runtime:/runtime:ro
+      - ${ATL_RDS_RUNTIME:-./runtime}:/runtime:ro
     ports:
       - '127.0.0.1:18080:10000'
       - '127.0.0.1:19901:9901'

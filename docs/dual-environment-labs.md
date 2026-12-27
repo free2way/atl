@@ -1,6 +1,6 @@
 # 双环境从零 Lab 手册
 
-这里提供 18 个视频核心实验及 5 个进阶实验。每个 Lab 可独立执行，进阶实验连接动态发布、TLS、错误预算和控制面恢复。
+这里提供 18 个视频核心实验及 9 个进阶实验。每个 Lab 可独立执行，进阶实验覆盖动态发布、TLS、错误预算、控制面恢复和发布值班。
 
 > 教学边界：这是根据公开视频重建的等价练习，不是 Atlassian 生产环境源码。AWS 路线会产生 EC2、EBS、AMI、SQS、DynamoDB 等费用；开始前设置预算，结束后执行清理命令。
 
@@ -1090,6 +1090,202 @@ fi
 ./labs/bin/destroy-local-vm.sh lab-15
 # AWS 工作站
 ./labs/bin/destroy-aws-host.sh lab-15 "$AWS_REGION" "$AWS_PROFILE"
+```
+
+## Lab 16A：发布请求幂等与冲突
+
+场景：模拟平台团队重复提交同一条路由申请，防止同一个请求 ID 指向不同发布。
+
+### 本机 VM
+
+在宿主机的仓库根目录启动临时 VM。若使用开发分支，先按手册开头设置 `ATL_REPO_REF`。进入主机后执行实验步骤。
+
+```bash
+./labs/bin/create-local-vm.sh lab-16a
+multipass shell atl-lab-16a
+cd ~/atl/labs/advanced/rds
+```
+
+### AWS
+
+在已登录 SSO 的工作站创建主机，连接 SSM。在实例内切换为 `ec2-user`，克隆与工作站相同的分支。
+
+```bash
+./labs/bin/create-aws-host.sh lab-16a "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-16a "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/rds
+```
+
+### 实验步骤
+
+```bash
+bash exercise.sh submit
+```
+
+打开 `submitted.json`、`retried.json`、`applied.json` 和 `releases.json`。脚本先重复提交相同参数，再用同一 ID 提交不同权重。跟踪 SQLite 中的唯一键与事务边界。 证据保存在脚本末尾打印的 `Evidence` 目录。建议记录运行时间、提交 SHA、两项关键指标和下一步决策。
+
+通过条件：相同请求只产生一条发布记录，修改参数的请求退出为非零，`applied.json` 确认 `release-1`，20 次流量探测均为 blue。
+
+### 清理
+
+脚本结束时自动移除该次运行的 Compose 容器和网络。先复制需要的证据，退出实验会话，然后在宿主机或工作站执行所选环境的清理命令。
+
+```bash
+./labs/bin/destroy-local-vm.sh lab-16a
+./labs/bin/destroy-aws-host.sh lab-16a "$AWS_REGION" "$AWS_PROFILE"
+```
+
+## Lab 16B：发布中断后恢复
+
+场景：模拟控制器已发布配置，尚未来得及提交状态就中断。
+
+### 本机 VM
+
+在宿主机的仓库根目录启动临时 VM。若使用开发分支，先按手册开头设置 `ATL_REPO_REF`。进入主机后执行实验步骤。
+
+```bash
+./labs/bin/create-local-vm.sh lab-16b
+multipass shell atl-lab-16b
+cd ~/atl/labs/advanced/rds
+```
+
+### AWS
+
+在已登录 SSO 的工作站创建主机，连接 SSM。在实例内切换为 `ec2-user`，克隆与工作站相同的分支。
+
+```bash
+./labs/bin/create-aws-host.sh lab-16b "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-16b "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/rds
+```
+
+### 实验步骤
+
+```bash
+bash exercise.sh replay
+```
+
+比较 `before-replay.json` 和 `after-replay.json`。第一次 reconcile 在代理加载后故意抛错，SQLite 会回滚事务。第二次以实际加载版本为依据更新状态。 证据保存在脚本末尾打印的 `Evidence` 目录。建议记录运行时间、提交 SHA、两项关键指标和下一步决策。
+
+通过条件：任务中断时仍为 `queued`，数据面已转向 green，恢复后原任务变成 `applied`，发布编号保持一致。
+
+### 清理
+
+脚本结束时自动移除该次运行的 Compose 容器和网络。先复制需要的证据，退出实验会话，然后在宿主机或工作站执行所选环境的清理命令。
+
+```bash
+./labs/bin/destroy-local-vm.sh lab-16b
+./labs/bin/destroy-aws-host.sh lab-16b "$AWS_REGION" "$AWS_PROFILE"
+```
+
+## Lab 16C：坏配置拒绝与重启保护
+
+场景：模拟 Envoy 拒绝候选配置后，运维人员随后重启代理。
+
+### 本机 VM
+
+在宿主机的仓库根目录启动临时 VM。若使用开发分支，先按手册开头设置 `ATL_REPO_REF`。进入主机后执行实验步骤。
+
+```bash
+./labs/bin/create-local-vm.sh lab-16c
+multipass shell atl-lab-16c
+cd ~/atl/labs/advanced/rds
+```
+
+### AWS
+
+在已登录 SSO 的工作站创建主机，连接 SSM。在实例内切换为 `ec2-user`，克隆与工作站相同的分支。
+
+```bash
+./labs/bin/create-aws-host.sh lab-16c "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-16c "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/rds
+```
+
+### 实验步骤
+
+```bash
+bash exercise.sh reject
+```
+
+查看 `rejected.json`、`after-rejection.json` 与 `after-restart.json`。比较内存中的有效路由和磁盘上的 RDS 快照，结合 `compose.log` 找到坏正则的拒绝记录。 证据保存在脚本末尾打印的 `Evidence` 目录。建议记录运行时间、提交 SHA、两项关键指标和下一步决策。
+
+通过条件：发布状态为 `rejected`，恢复文件上的基线后，代理重启前后两组各 20 个请求均为 blue。
+
+### 清理
+
+脚本结束时自动移除该次运行的 Compose 容器和网络。先复制需要的证据，退出实验会话，然后在宿主机或工作站执行所选环境的清理命令。
+
+```bash
+./labs/bin/destroy-local-vm.sh lab-16c
+./labs/bin/destroy-aws-host.sh lab-16c "$AWS_REGION" "$AWS_PROFILE"
+```
+
+## Lab 17：灰度闸门与故障恢复
+
+场景：模拟产品升级时 green 上游失效，由值班人员根据流量证据回滚。
+
+### 本机 VM
+
+在宿主机的仓库根目录启动临时 VM。若使用开发分支，先按手册开头设置 `ATL_REPO_REF`。进入主机后执行实验步骤。
+
+```bash
+./labs/bin/create-local-vm.sh lab-17
+multipass shell atl-lab-17
+cd ~/atl/labs/advanced/rds
+```
+
+### AWS
+
+在已登录 SSO 的工作站创建主机，连接 SSM。在实例内切换为 `ec2-user`，克隆与工作站相同的分支。
+
+```bash
+./labs/bin/create-aws-host.sh lab-17 "$AWS_REGION" "$AWS_PROFILE"
+./labs/bin/connect-aws-host.sh lab-17 "$AWS_REGION" "$AWS_PROFILE"
+```
+
+```bash
+sudo cloud-init status --wait
+sudo -iu ec2-user
+git clone https://github.com/free2way/atl.git ~/atl
+cd ~/atl/labs/advanced/rds
+```
+
+### 实验步骤
+
+```bash
+bash exercise.sh game-day
+```
+
+按顺序检查 `baseline.json`、`canary.json`、`incident.json`、`recovery.json`。脚本只停止自己创建的 green 容器，并提交新的发布请求恢复 100% blue。 证据保存在脚本末尾打印的 `Evidence` 目录。建议记录运行时间、提交 SHA、两项关键指标和下一步决策。
+
+通过条件：灰度样本通过，故障样本判断为 `hold`，恢复样本无错误且全部为 blue，Envoy 容器 ID 保持一致。
+
+### 清理
+
+脚本结束时自动移除该次运行的 Compose 容器和网络。先复制需要的证据，退出实验会话，然后在宿主机或工作站执行所选环境的清理命令。
+
+```bash
+./labs/bin/destroy-local-vm.sh lab-17
+./labs/bin/destroy-aws-host.sh lab-17 "$AWS_REGION" "$AWS_PROFILE"
 ```
 
 ## 每次都必须清理

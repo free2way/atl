@@ -6,5 +6,6 @@ export function readCourse() {
   return {
     roadmap: read('atlassian-edge-platform-roadmap.md'),
     labs: read('dual-environment-labs.md'),
+    projects: read('project-practice.md'),
   }
 }

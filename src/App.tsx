@@ -97,6 +97,7 @@ export default function CourseApp({ course, onLogout, signingOut }: { course: Co
           <nav aria-label="课程导航">
             <NavButton active={route === 'overview'} icon={<BookOpen size={18} />} onClick={() => go('overview')}>路线总览</NavButton>
             <NavButton active={route === 'labs' || Boolean(activeLab)} icon={<TerminalWindow size={18} />} onClick={() => go('labs')}>实验目录</NavButton>
+            <NavButton active={route === 'projects' || route.startsWith('project-')} icon={<BookOpen size={18} />} onClick={() => go('projects')}>落地项目实践</NavButton>
             {['视频核心路线', '进阶路线'].map((label, index) => <div key={label}>
               <p className="nav-label">{label}</p>
               <div className="module-list">
@@ -115,7 +116,7 @@ export default function CourseApp({ course, onLogout, signingOut }: { course: Co
               </div>
             </div>)}
             <p className="nav-label">项目与资料</p>
-            {resourcePages.map((item) => (
+            {resourcePages.filter((item) => item.id !== 'projects' && !item.id.startsWith('project-')).map((item) => (
               <NavButton key={item.id} active={route === item.id} onClick={() => go(item.id)}>{item.title}</NavButton>
             ))}
           </nav>

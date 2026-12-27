@@ -1,4 +1,4 @@
-export type CourseSources = { roadmap: string; labs: string }
+export type CourseSources = { roadmap: string; labs: string; projects: string }
 
 export type ModuleMeta = {
   id: string
@@ -45,9 +45,11 @@ const moduleInfo: Array<Omit<ModuleMeta, 'id' | 'number' | 'title' | 'markdown'>
   { summary: '用实验 CA 验证 SAN、信任链和证书轮换。', duration: '3 小时', level: '进阶', track: '流量安全', labCount: 1 },
   { summary: '用可重复的时序数据验收多窗口 SLO 告警。', duration: '4 小时', level: '生产实践', track: '错误预算', labCount: 1 },
   { summary: '模拟队列中断与消费重放，用事务 Outbox 保护期望状态。', duration: '4 小时', level: '生产实践', track: '控制面可靠性', labCount: 1 },
+  { summary: '实现可重试的发布控制器，把状态持久化与 Envoy 路由版本连起来。', duration: '5 小时', level: '生产实践', track: '配置收敛', labCount: 3 },
+  { summary: '用实际流量设定灰度闸门，完成故障回退与交接。', duration: '4 小时', level: '生产实践', track: '发布值班', labCount: 1 },
 ]
 
-export function parseCourse({ roadmap: roadmapSource, labs: dualEnvironmentLabsSource }: CourseSources) {
+export function parseCourse({ roadmap: roadmapSource, labs: dualEnvironmentLabsSource, projects }: CourseSources) {
 const tailMarker = '\n## 5. 十二周执行计划'
 const tailStart = roadmapSource.indexOf(tailMarker)
 const mainSource = tailStart >= 0 ? roadmapSource.slice(0, tailStart) : roadmapSource
@@ -102,6 +104,24 @@ const labs: Lab[] = labMatches.map((match, index) => {
 })
 const resourcePages: ResourcePage[] = [
   {
+    id: 'projects',
+    title: '落地项目实践',
+    summary: '从发布控制器出发，完成真实 Envoy 灰度、故障回退和值班交接。',
+    markdown: '## 项目入口\n\n- [项目 A：边缘路由发布台](#/project-release-platform)\n- [项目 B：灰度发布与值班演练](#/project-game-day)\n\n' + splitTail(projects, '## 交付记录模板'),
+  },
+  {
+    id: 'project-release-platform',
+    title: '项目 A：边缘路由发布台',
+    summary: '实现请求幂等、配置发布、断点恢复和拒绝后的重启保护。',
+    markdown: splitTail(projects, '## 项目 A：', '## 项目 B：').replace(/^## .*\n+/, ''),
+  },
+  {
+    id: 'project-game-day',
+    title: '项目 B：灰度发布与值班演练',
+    summary: '用请求样本执行灰度闸门、回滚与故障交接。',
+    markdown: splitTail(projects, '## 项目 B：', '## 交付记录模板').replace(/^## .*\n+/, ''),
+  },
+  {
     id: 'dual-environment-labs',
     title: '双环境实战 Lab',
     summary: `${labs.length} 个本机 VM 与 AWS 实验，以及通用准备和清理流程。`,
@@ -136,7 +156,7 @@ const searchDocuments: SearchDocument[] = [
     group: '模块' as const,
   })),
   ...labs.map((item) => ({ ...item, title: `Lab ${item.code} ${item.title}`, text: `${item.title}\n${item.markdown}`, group: '实验' as const })),
-  ...resourcePages.map((item) => ({ ...item, text: `${item.title}\n${item.summary}`, group: '资源' as const })),
+  ...resourcePages.map((item) => ({ ...item, text: `${item.title}\n${item.summary}${item.id.startsWith('project-') ? '\n' + item.markdown : ''}`, group: '资源' as const })),
 ]
 return { modules, labs, overviewMarkdown, resourcePages, searchDocuments }
 }

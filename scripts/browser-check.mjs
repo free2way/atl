@@ -41,7 +41,7 @@ try {
   }
   await page.getByRole('heading', { name: /从服务申请到/ }).waitFor()
   assert((await page.locator('body').innerText()).length > 500, '首页内容为空或过短')
-  assert(await page.locator('.module-list button').count() === 16, '课程导航不是 16 个模块')
+  assert(await page.locator('.module-list button').count() === 18, '课程导航不是 18 个模块')
   await page.locator('.course-diagram').first().waitFor()
   assert(await page.locator('.vite-error-overlay').count() === 0, '检测到 Vite 错误覆盖层')
   assert(await page.locator('.course-diagram .diagram-track').first().count() === 1, '架构图缺少流程轨道')
@@ -54,7 +54,7 @@ try {
 
   await page.getByRole('button', { name: '实验目录', exact: true }).click()
   await page.getByRole('heading', { name: '实验目录', exact: true }).waitFor()
-  assert(await page.locator('.lab-list button').count() === 23, '实验目录不是 23 项')
+  assert(await page.locator('.lab-list button').count() === 27, '实验目录不是 27 项')
   await page.getByLabel('查找实验').fill('Outbox')
   await page.locator('.lab-list button').getByText(/Outbox/).click()
   await page.getByRole('button', { name: 'AWS', exact: true }).click()
@@ -63,6 +63,14 @@ try {
   await page.getByRole('button', { name: '标记实验完成' }).click()
   await page.getByRole('button', { name: '已完成实验' }).waitFor()
   await page.screenshot({ path: '/tmp/atl-lab-desktop.png' })
+
+  await page.getByRole('button', { name: '落地项目实践', exact: true }).click()
+  await page.getByRole('heading', { level: 1, name: '落地项目实践' }).waitFor()
+  await page.getByRole('link', { name: '项目 A：边缘路由发布台' }).click()
+  await page.getByRole('heading', { level: 1, name: '项目 A：边缘路由发布台' }).waitFor()
+  await page.getByRole('link', { name: 'Lab 16B', exact: true }).click()
+  await page.waitForURL(/#\/lab-16b$/)
+  await page.getByRole('heading', { level: 1, name: '发布中断后恢复' }).waitFor()
 
   await page.locator('.module-list button').nth(4).click()
   await page.waitForURL(/#\/module-4$/)

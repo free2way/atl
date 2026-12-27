@@ -54,3 +54,7 @@ docker compose down --volumes --remove-orphans
 | 13 | `advanced/tls` | 信任根、SAN 和轮换前后证书序列号 |
 | 14 | `advanced/slo` | Promtool 测试通过，回归规则触发误报 |
 | 15 | `advanced/outbox` | 模拟重放去重，旧 generation 无法覆盖已应用状态 |
+| 16A–16C | `advanced/rds` | 发布幂等、控制器中断续跑、拒绝坏配置与代理重启后的恢复 |
+| 17 | `advanced/rds` | 灰度放量、上游故障、闸门暂停与运行中回滚 |
+
+按[项目实践手册](../docs/project-practice.md)完成边缘路由发布台、值班演练和交付物。

@@ -8,13 +8,14 @@
 
 ## 课程内容
 
-- 12 个视频核心模块、4 个进阶模块，共 23 个双环境 Lab。
+- 12 个视频核心模块、6 个进阶模块，共 27 个双环境 Lab。
 - 进阶实验包含 Envoy RDS 热更新与拒绝、20% 灰度与回滚、TLS 证书轮换、SLO 告警和 Outbox 重放。
 - 本机 VM 与 AWS 路线提供独立环境入口。实验手册说明每个环境所需步骤。
 - 12 周执行计划与综合 Capstone
 - 全文搜索、学习进度、深浅主题和响应式课程导航
 - 完整技术手册：[docs/atlassian-edge-platform-roadmap.md](docs/atlassian-edge-platform-roadmap.md)
 - 双环境实战手册：[docs/dual-environment-labs.md](docs/dual-environment-labs.md)
+- 完整项目实践：[边缘路由发布台、灰度发布与值班演练](docs/project-practice.md)
 
 ## 本地运行与登录
 
@@ -46,6 +47,15 @@ multipass shell atl-lab-04
 # AWS，需预先完成 AWS SSO 登录
 ./labs/bin/create-aws-host.sh lab-04 ap-southeast-1 edge-lab
 ./labs/bin/connect-aws-host.sh lab-04 ap-southeast-1 edge-lab
+```
+
+项目使用真实 Envoy 和两个上游容器，执行后自动清理容器与网络，保留 JSON 验收证据。建议依次运行：
+
+```bash
+cd labs/advanced/rds
+bash exercise.sh platform
+bash exercise.sh replay
+bash exercise.sh game-day
 ```
 
 ## Vercel 与 GitHub Pages
