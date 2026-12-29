@@ -1,5 +1,5 @@
-import { readCourse } from './course.ts'
-import { currentUser, handleSession, json } from './session.ts'
+import { readCourse } from './course.js'
+import { currentUser, handleSession, json } from './session.js'
 
 export async function sessionRoute(request: Request, env = process.env) {
   return handleSession(request, env)

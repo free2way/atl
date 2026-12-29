@@ -1,4 +1,4 @@
-import { sessionRoute } from '../server/routes.ts'
+import { sessionRoute } from '../server/routes.js'
 
 export function GET(request: Request) {
   return sessionRoute(request)

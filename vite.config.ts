@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { courseRoute, sessionRoute } from './server/routes.ts'
+import { courseRoute, sessionRoute } from './server/routes.js'
 
 function localApi(env: NodeJS.ProcessEnv): Plugin {
   const mount: NonNullable<Plugin['configureServer']> = (server) => {
