@@ -60,7 +60,12 @@ bash exercise.sh game-day
 
 ## Vercel 与 GitHub Pages
 
-Vercel 项目使用 Vite preset，构建输出 `dist`，`api/` 下的 Node.js Functions 与前端一起发布。给部署环境配置 `ATL_ADMIN_PASSWORD` 和至少 32 字符的随机 `ATL_SESSION_SECRET`，可选设置 `ATL_ADMIN_USERNAME`。配置后重新部署。使用公开域名前请设独立强密码，必要时保留 Deployment Protection 或启用登录端点限流。配置指南见 [Vercel Vite](https://vercel.com/docs/frameworks/frontend/vite) 和 [Vercel 环境变量](https://vercel.com/docs/environment-variables)。
+Vercel 项目使用 Vite preset，构建输出 `dist`，`api/` 下的 Node.js Functions 与前端一起发布。Production 使用一个课程账号，用户名默认是 `admin`。在 Vercel 的 Environment Variables 中设置两项 Secret：
+
+- `ATL_ADMIN_PASSWORD` 保存登录时输入的密码。变量名以 `ATL_` 开头。
+- `ATL_SESSION_SECRET` 用于生成和校验会话 Cookie。可用 `openssl rand -hex 32` 生成一次并保存。更换它或删除它会使现有登录会话失效。
+
+仅在需要改变用户名时设置 `ATL_ADMIN_USERNAME`。保存后重新部署，已有部署继续使用其创建时的配置。[Vercel 环境变量](https://vercel.com/docs/environment-variables)
 
 GitHub Pages 工作流使用 `VITE_STATIC_PREVIEW=true` 和 `VITE_BASE_PATH=/atl/`，从同一份课程 Markdown 生成公开预览。Pages 可浏览和记录本地进度，登录和服务端 API 由 Vercel 版本提供。
 

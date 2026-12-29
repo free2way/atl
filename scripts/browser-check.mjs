@@ -46,7 +46,9 @@ try {
   assert(await page.locator('.vite-error-overlay').count() === 0, '检测到 Vite 错误覆盖层')
   assert(await page.locator('.course-diagram .diagram-track').first().count() === 1, '架构图缺少流程轨道')
   await page.locator('.course-diagram').first().screenshot({ path: '/tmp/atl-architecture-light.png' })
-  await page.screenshot({ path: '/tmp/atl-overview-desktop.png', fullPage: true })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.screenshot({ path: '/tmp/atl-overview-desktop.png' })
+  assert(await page.locator('.hero-photo').evaluate((photo) => photo.complete && photo.naturalWidth > 0), '首页主图读取失败')
 
   await page.getByRole('button', { name: '双环境实战 Lab' }).click()
   await page.getByRole('heading', { level: 1, name: '双环境实战 Lab' }).waitFor()
@@ -55,6 +57,9 @@ try {
   await page.getByRole('button', { name: '实验目录', exact: true }).click()
   await page.getByRole('heading', { name: '实验目录', exact: true }).waitFor()
   assert(await page.locator('.lab-list button').count() === 27, '实验目录不是 27 项')
+  await page.getByLabel('查找实验').fill('no-lab-for-this-query')
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  assert(await page.locator('.lab-list button').count() === 27, '清除筛选后实验列表没有恢复')
   await page.getByLabel('查找实验').fill('Outbox')
   await page.locator('.lab-list button').getByText(/Outbox/).click()
   await page.getByRole('button', { name: 'AWS', exact: true }).click()
@@ -66,6 +71,7 @@ try {
 
   await page.getByRole('button', { name: '落地项目实践', exact: true }).click()
   await page.getByRole('heading', { level: 1, name: '落地项目实践' }).waitFor()
+  await page.screenshot({ path: '/tmp/atl-project-desktop.png' })
   await page.getByRole('link', { name: '项目 A：边缘路由发布台' }).click()
   await page.getByRole('heading', { level: 1, name: '项目 A：边缘路由发布台' }).waitFor()
   await page.getByRole('link', { name: 'Lab 16B', exact: true }).click()
@@ -103,8 +109,8 @@ try {
     textVariable: getComputedStyle(document.documentElement).getPropertyValue('--text').trim(),
   }))
   assert(darkColors.heading === darkColors.body, `深色模式标题对比度异常：${JSON.stringify(darkColors)}`)
-  assert(darkColors.textVariable === '#e7ebf2', `深色主题变量未更新：${JSON.stringify(darkColors)}`)
-  assert(darkColors.body === 'rgb(231, 235, 242)', `深色正文颜色未应用：${JSON.stringify(darkColors)}`)
+  assert(darkColors.textVariable === '#e7efe4', `深色主题变量未更新：${JSON.stringify(darkColors)}`)
+  assert(darkColors.body === 'rgb(231, 239, 228)', `深色正文颜色未应用：${JSON.stringify(darkColors)}`)
   await page.screenshot({ path: '/tmp/atl-module-dark.png', fullPage: false })
 
   await page.setViewportSize({ width: 390, height: 844 })
@@ -115,6 +121,9 @@ try {
   await page.screenshot({ path: '/tmp/atl-mobile-menu.png', fullPage: false })
 
   await page.locator('.mobile-nav-head').getByRole('button', { name: '关闭课程目录' }).click()
+  await page.getByRole('link', { name: /EDGE SYSTEMS/ }).click()
+  await page.getByRole('heading', { name: /从服务申请到/ }).waitFor()
+  await page.screenshot({ path: '/tmp/atl-overview-mobile.png' })
   if (!staticPreview) {
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录学习环境' }).waitFor()

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { parseCourse, type Course, type CourseSources } from './content'
 import { LoginPage } from './LoginPage'
+import { useTheme } from './hooks'
 
 const Workspace = lazy(() => import('./App'))
 const staticPreview = import.meta.env.VITE_STATIC_PREVIEW === 'true'
@@ -18,6 +19,7 @@ const loadCourse = async () => parseCourse(staticPreview
   : await api<CourseSources>('course'))
 
 export default function CourseEntry() {
+  const { theme, toggleTheme } = useTheme()
   const [course, setCourse] = useState<Course | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -65,7 +67,7 @@ export default function CourseEntry() {
   if (course) return (
     <Suspense fallback={loadingMessage}>
       {error && <p className="app-error" role="alert">{error}</p>}
-      <Workspace course={course} onLogout={staticPreview ? undefined : logout} signingOut={signingOut} />
+      <Workspace course={course} onLogout={staticPreview ? undefined : logout} signingOut={signingOut} theme={theme} toggleTheme={toggleTheme} />
     </Suspense>
   )
   if (error) return (

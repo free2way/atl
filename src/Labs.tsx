@@ -13,7 +13,7 @@ export function LabCatalog({ course, completed, navigate }: { course: Course; co
     <article className="lesson-page lab-catalog">
       <header className="lesson-header">
         <h1>实验目录</h1>
-        <p className="lesson-summary">从本机虚拟机或 AWS 开始。每个实验都有执行步骤与验收标准。</p>
+        <p className="lesson-summary">{course.labs.length} 个实验，覆盖本机虚拟机和 AWS。每个实验都包含执行命令和验收标准。</p>
         <button className="complete-button" onClick={() => navigate('dual-environment-labs')}>环境准备与清理 <ArrowRight size={17} /></button>
       </header>
       <div className="lab-filters">
@@ -31,6 +31,10 @@ export function LabCatalog({ course, completed, navigate }: { course: Course; co
           {completed.has(lab.id) ? <CheckCircle aria-label="已完成" size={22} /> : <ArrowRight aria-hidden size={19} />}
         </button>)}
       </div>
+      {!labs.length && <div className="lab-empty">
+        <p>没有匹配的实验。</p>
+        <button type="button" className="complete-button" onClick={() => { setQuery(''); setModule('all') }}>清除筛选</button>
+      </div>}
     </article>
   )
 }
@@ -54,8 +58,8 @@ export function LabDetail({ lab, completed, toggleComplete, navigate }: { lab: L
   return (
     <article className="lesson-page">
       <header className="lesson-header">
-        <button className="complete-button" onClick={() => navigate('labs')}><ArrowLeft size={17} /> 实验目录</button>
-        <p>Lab {lab.code} / Module {lab.number}</p>
+        <button className="back-link" onClick={() => navigate('labs')}><ArrowLeft size={16} /> 实验目录</button>
+        <p className="lesson-kicker">Lab {lab.code} / Module {lab.number}</p>
         <h1>{lab.title}</h1>
         <button className={`complete-button ${completed ? 'is-complete' : ''}`} onClick={toggleComplete} aria-pressed={completed}>
           {completed ? <CheckCircle size={18} /> : <Circle size={18} />}{completed ? '已完成实验' : '标记实验完成'}

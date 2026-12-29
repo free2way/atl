@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Eye, EyeSlash, LockKey, TerminalWindow } from '@phosphor-icons/react'
+import { ArrowRight, Command, Eye, EyeSlash } from '@phosphor-icons/react'
+import datacenter from './assets/edge-datacenter.jpg'
 
 type LoginPageProps = {
   onLogin: (username: string, password: string) => Promise<void>
@@ -29,20 +30,17 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   return (
     <main className="login-page">
       <section className="login-intro">
-        <div className="login-brand"><TerminalWindow size={20} weight="bold" /> EDGE SYSTEMS LAB</div>
-        <p className="hero-kicker">Atlassian 技术路线实验室</p>
-        <h1>进入边缘平台<br />工程现场</h1>
-        <p>从开发者自助接口开始，亲手连接异步控制面、Envoy 数据面与 AWS 基础设施。</p>
-        <div className="login-trace" aria-hidden="true">
-          <span>OSB</span><i /><span>SQS</span><i /><span>xDS</span><i /><span>Envoy</span>
+        <img className="hero-photo" src={datacenter} alt="" fetchPriority="high" />
+        <div className="login-brand"><span className="brand-mark"><Command size={20} weight="bold" /></span> EDGE SYSTEMS LAB</div>
+        <div className="login-story">
+          <h2>边缘平台工程实验室</h2>
+          <p>在本机 VM 或 AWS 练习 Envoy 发布、流量灰度与故障恢复。</p>
         </div>
       </section>
 
       <section className="login-form-panel" aria-labelledby="login-title">
-        <div className="login-lock"><LockKey size={22} weight="duotone" /></div>
-        <p className="login-label">COURSE ACCESS</p>
-        <h2 id="login-title">登录学习环境</h2>
-        <p>验证身份后进入课程、实验手册和学习进度。</p>
+        <h1 id="login-title">登录学习环境</h1>
+        <p>使用课程账号登录。</p>
         <form onSubmit={submit}>
           <label htmlFor="username">用户名</label>
           <input
